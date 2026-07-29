@@ -3,7 +3,7 @@ Music Akenator Flask App - CLEAN VERSION
 Uses your verified enhanced system
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import uuid
 import logging
 from typing import Tuple
@@ -12,14 +12,10 @@ from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 
 from backend.logic.config import (
-    CONFIDENCE_THRESHOLD,
-    DOMINANCE_RATIO,
     FLASK_DEBUG,
     FLASK_HOST,
     FLASK_PORT,
     SESSION_TTL_SECONDS,
-    MIN_QUESTIONS_BEFORE_GUESS,
-    MIN_CONFIDENCE_MARGIN,
     MAX_QUESTIONS,
 )
 
@@ -35,12 +31,12 @@ CORS(app)
 
 
 class Session:
-    """Game session using YOUR verified enhanced system"""
-    
-    def __init__(self, target_dataset_size: int = 100):
+    """Game session using the adaptive engine (XGBoost + Bayesian + explore/exploit)"""
+
+    def __init__(self, target_dataset_size: int = 500):
         try:
-            from backend.logic.simple_enhanced import create_simple_enhanced_akenator
-            self.akenator = create_simple_enhanced_akenator(target_dataset_size)
+            from backend.logic.adaptive_engine import create_adaptive_akenator
+            self.akenator = create_adaptive_akenator(target_dataset_size)
             self.songs = self.akenator.get_entities()
             self.beliefs = self.akenator.get_beliefs()
             self.questions = self.akenator.get_questions()
@@ -67,10 +63,10 @@ class SessionManager:
         self._ttl = timedelta(seconds=SESSION_TTL_SECONDS)
 
     def _is_expired(self, created_at: datetime) -> bool:
-        return datetime.utcnow() - created_at > self._ttl
+        return datetime.now(timezone.utc) - created_at > self._ttl
 
     def cleanup(self) -> None:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         expired_keys = [
             key
             for key, (_, created_at) in self._sessions.items()
@@ -84,7 +80,7 @@ class SessionManager:
         self.cleanup()
         session_id = str(uuid.uuid4())
         session = Session(target_dataset_size)
-        self._sessions[session_id] = (session, datetime.utcnow())
+        self._sessions[session_id] = (session, datetime.now(timezone.utc))
         logger.info(f"🆔 Created session {session_id}")
         return session_id, session
 
@@ -126,9 +122,9 @@ def serve_js():
 def start():
     """Start a new game session."""
     try:
-        # Get dataset size parameter (default 100)
-        target_size = int(request.args.get("size", "100"))
-        target_size = max(10, min(1000, target_size))  # Limit between 10-1000
+        # Get dataset size parameter (default 500; sampled from the ~80k-track dataset)
+        target_size = int(request.args.get("size", "500"))
+        target_size = max(50, min(5000, target_size))  # Limit between 50-5000
         
         logger.info(f"🚀 Starting new game with {target_size} songs")
         
@@ -240,7 +236,7 @@ def answer():
                             {
                                 "song": session.songs[song_id] if song_id < len(session.songs) else guessed_song,
                                 "probability": prob,
-                                "playback_url": f"/play_song/{song_id}"
+                                "playback_url": f"/play_song/{song_id}?session_id={session_id}"
                             }
                             for song_id, prob, _ in top_candidates
                         ],
@@ -300,19 +296,23 @@ def answer():
 
 @app.route("/play_song/<int:song_id>", methods=["GET"])
 def play_song(song_id):
-    """Play the song with the highest probability after guess is complete."""
+    """Play the song with the highest probability after guess is complete.
+
+    Song IDs are per-session (an index into that session's sampled tracks), so
+    the session_id used for the game must be passed through here too.
+    """
     try:
-        # Load all songs to find the requested song
-        from backend.logic.kg_loader import load_dataset
-        all_songs = load_dataset()
-        
-        # Find the song by ID
+        session_id = request.args.get("session_id")
+        session = session_manager.get(session_id) if session_id else None
+        if not session or not session.akenator:
+            return jsonify({"error": "Missing or invalid session_id"}), 400
+
         target_song = None
-        for song in all_songs:
+        for song in session.songs:
             if song.get("id") == song_id:
                 target_song = song
                 break
-        
+
         if not target_song:
             return jsonify({"error": "Song not found"}), 404
         
@@ -363,7 +363,7 @@ def health():
     """Health check endpoint."""
     return jsonify({
         "status": "ok",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "service": "Music Akenator Enhanced System"
     })
 
@@ -372,8 +372,8 @@ def health():
 def status():
     """Get system status."""
     try:
-        from backend.logic.simple_enhanced import create_simple_enhanced_akenator
-        akenator = create_simple_enhanced_akenator(50)
+        from backend.logic.adaptive_engine import create_adaptive_akenator
+        akenator = create_adaptive_akenator(200)
         system_status = akenator.get_system_status()
         
         return jsonify({
