@@ -61,3 +61,13 @@ WIKIDATA_SPARQL_URL: str = "https://query.wikidata.org/sparql"
 BANDIT_LAMBDA: float = float(os.getenv("SONG_GENIE_BANDIT_LAMBDA", "0.0"))
 # Cache analytics (disk) reads for this many seconds.
 ANALYTICS_CACHE_SECONDS: int = int(os.getenv("SONG_GENIE_ANALYTICS_CACHE_SECONDS", "5"))
+
+
+# Adaptive engine (XGBoost + Bayesian + explore/exploit) configuration
+# How many songs to sample from the full ~80k track dataset per session.
+# The full dataset is loaded once and cached; each session gets its own sample
+# so games stay fast while still drawing from real Spotify tracks.
+ADAPTIVE_SAMPLE_SIZE: int = int(os.getenv("SONG_GENIE_ADAPTIVE_SAMPLE_SIZE", "3000"))
+# Whether to use the trained XGBoost question-scoring model at all. If the
+# model files are missing, this is forced off regardless of the setting.
+ADAPTIVE_USE_ML: bool = _get_bool("SONG_GENIE_ADAPTIVE_USE_ML", "true")
