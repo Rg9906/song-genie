@@ -16,8 +16,10 @@ class GeminiService:
     """Gemini API service for AI question generation"""
     
     def __init__(self, api_key: str = None):
-        # Use provided API key, environment variable, or the hardcoded key
-        self.api_key = api_key or os.getenv('GEMINI_API_KEY') or "AIzaSyAf_1B4Ipta6N753Qu-w4HeEegKLRMUqOE"
+        # Use provided API key or environment variable. No hardcoded fallback --
+        # a leaked key was previously committed here; it must be rotated and
+        # never checked in again.
+        self.api_key = api_key or os.getenv('GEMINI_API_KEY')
         self.api_url = "https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent"
         
         # Check if API key is available

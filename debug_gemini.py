@@ -1,8 +1,11 @@
+import os
 import requests
 import json
 
 # Test direct API call
-api_key = "AIzaSyAf_1B4Ipta6N753Qu-w4HeEegKLRMUqOE"
+api_key = os.getenv("GEMINI_API_KEY")
+if not api_key:
+    raise SystemExit("Set GEMINI_API_KEY before running this script.")
 url = "https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent"
 
 headers = {
