@@ -1,0 +1,22 @@
+{
+  "xgboost_scoring_on": {
+    "games": 200,
+    "sample_size": 500,
+    "correct": 198,
+    "accuracy": 0.99,
+    "mean_questions": 14.85,
+    "median_questions": 14.0,
+    "guessed_before_cap": 160,
+    "seconds": 120.6
+  },
+  "heuristic_only": {
+    "games": 200,
+    "sample_size": 500,
+    "correct": 200,
+    "accuracy": 1.0,
+    "mean_questions": 13.83,
+    "median_questions": 13.0,
+    "guessed_before_cap": 198,
+    "seconds": 25.2
+  }
+}
